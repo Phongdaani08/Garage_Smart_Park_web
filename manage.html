@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <title>Manage Allowed Cars | SENTINEL</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <style>
+        body { font-family: sans-serif; background: #0a0a0c; color: white; padding: 20px; }
+        .container { max-width: 500px; margin: auto; background: #16161a; padding: 20px; border-radius: 15px; border: 1px solid #333; }
+        input { width: 90%; padding: 10px; margin: 10px 0; background: #222; border: 1px solid #444; color: white; border-radius: 8px; }
+        button { width: 100%; padding: 12px; background: #00ff9d; color: black; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; }
+        button:hover { background: #00cc7e; }
+        .list-item { display: flex; justify-content: space-between; padding: 10px; border-bottom: 1px solid #333; }
+        .btn-delete { background: #ff4d4d; color: white; padding: 5px 10px; border-radius: 5px; cursor: pointer; font-size: 12px; }
+    </style>
+</head>
+<body>
+<div style="margin-bottom: 20px;">
+    <button onclick="window.location.href='index.html'" 
+            style="background: #222; color: #00ff9d; border: 1px solid #00ff9d; padding: 8px 15px; border-radius: 8px; cursor: pointer; font-weight: bold;">
+        <i class="fas fa-arrow-left"></i> ย้อนกลับหน้าหลัก
+    </button>
+</div>
+<div class="container">
+    <h2><i class="fas fa-car"></i> เพิ่มรถที่ได้รับอนุญาต</h2>
+    <input type="text" id="plateInput" placeholder="เลขทะเบียน (เช่น ABC-1234)">
+    <input type="text" id="ownerInput" placeholder="ชื่อเจ้าของรถ">
+    <button onclick="addCar()">บันทึกข้อมูล</button>
+
+    <h3 style="margin-top: 30px;">รายชื่อรถในระบบ</h3>
+    <div id="carList"></div>
+</div>
+
+<script>
+    const firebaseConfig = { databaseURL: "https://garage-smart-park-default-rtdb.firebaseio.com/" };
+    firebase.initializeApp(firebaseConfig);
+    const database = firebase.database();
+    if (sessionStorage.getItem("isLoggedIn") !== "true") {
+    window.location.href = "login.html";
+}
+
+    // ฟังก์ชันเพิ่มข้อมูล
+    function addCar() {
+        const plate = document.getElementById('plateInput').value.toUpperCase().trim();
+        const owner = document.getElementById('ownerInput').value.trim();
+
+        if (plate && owner) {
+            database.ref('allowed_cars/' + plate).set(owner)
+            .then(() => {
+                alert("บันทึกข้อมูลเรียบร้อย!");
+                document.getElementById('plateInput').value = "";
+                document.getElementById('ownerInput').value = "";
+            });
+        } else {
+            alert("กรุณากรอกข้อมูลให้ครบถ้วน");
+        }
+    }
+
+    // ฟังก์ชันดึงข้อมูลมาแสดงและลบ
+    database.ref('allowed_cars').on('value', (snapshot) => {
+        const listDiv = document.getElementById('carList');
+        listDiv.innerHTML = "";
+        snapshot.forEach((child) => {
+            const plate = child.key;
+            const owner = child.val();
+            listDiv.innerHTML += `
+                <div class="list-item">
+                    <span><b>${plate}</b> - ${owner}</span>
+                    <span class="btn-delete" onclick="deleteCar('${plate}')">ลบ</span>
+                </div>
+            `;
+        });
+    });
+
+    function deleteCar(plate) {
+        if(confirm("ยืนยันการลบทะเบียน " + plate)) {
+            database.ref('allowed_cars/' + plate).remove();
+        }
+    }
+</script>
+
+</body>
+</html>

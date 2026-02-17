@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <title>SENTINEL | LPR Control Center</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        :root {
+            --neon-green: #00ff9d;
+            --bg-dark: #0a0a0c;
+            --card-bg: #16161a;
+            --text-gray: #a0a0a8;
+            --danger-red: #ff4d4d;
+        }
+
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            background: var(--bg-dark); color: white; margin: 0; padding: 20px;
+            display: grid; grid-template-columns: 420px 1fr; gap: 20px; height: 95vh;
+        }
+
+        /* --- [Sidebar & Live Monitor] --- */
+        .sidebar { background: var(--card-bg); padding: 20px; border-radius: 20px; border: 1px solid #333; display: flex; flex-direction: column; overflow-y: auto; position: relative; }
+        .logo { font-size: 24px; font-weight: bold; color: var(--neon-green); margin-bottom: 25px; display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+        .btn-settings { color: var(--text-gray); cursor: pointer; transition: 0.3s; font-size: 18px; }
+        .btn-settings:hover { color: var(--neon-green); transform: rotate(45deg); }
+
+        .modal-overlay {
+            display: none; position: fixed; z-index: 10001; left: 0; top: 0; 
+            width: 100%; height: 100%; background: rgba(0,0,0,0.85);
+            align-items: center; justify-content: center;
+        }
+        .login-modal {
+            background: var(--card-bg); padding: 30px; border-radius: 20px;
+            border: 1px solid var(--neon-green); width: 320px; text-align: center;
+            box-shadow: 0 0 30px rgba(0, 255, 157, 0.2);
+        }
+        .login-modal input { width: 100%; padding: 12px; margin: 10px 0; background: #222; border: 1px solid #444; color: white; border-radius: 10px; outline: none; box-sizing: border-box; }
+        .login-modal button { width: 100%; padding: 12px; background: var(--neon-green); border: none; border-radius: 10px; font-weight: bold; cursor: pointer; margin-top: 10px; }
+
+        /* --- แก้ไขขนาดจอมอนิเตอร์ให้สมดุลกัน --- */
+        .monitor-title { color: var(--text-gray); margin-bottom: 8px; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+        
+        .monitor-box { 
+            width: 100%; 
+            height: 210px; /* กำหนดความสูงให้แน่นอน */
+            border-radius: 15px; 
+            overflow: hidden; 
+            border: 2px solid var(--neon-green); 
+            box-shadow: 0 0 20px rgba(0,255,157,0.15); 
+            background: #000; 
+            position: relative; 
+            margin-bottom: 20px; 
+            cursor: zoom-in; 
+            transition: 0.3s; 
+        }
+        .monitor-box:hover { transform: scale(1.02); }
+        .monitor-box img { width: 100%; height: 100%; object-fit: cover; display: block; } /* ใช้ object-fit: cover เพื่อให้ภาพเต็มกรอบ */
+        
+        .capture-box { 
+            width: 100%; 
+            height: 210px; /* ปรับให้เท่ากับจอมอนิเตอร์ด้านบน */
+            border: 2px solid #444; 
+            border-radius: 15px; 
+            overflow: hidden; 
+            position: relative; 
+            background: #111;
+        }
+        .capture-box img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        
+        .live-tag { position: absolute; top: 10px; left: 10px; background: red; color: white; padding: 2px 8px; font-size: 10px; font-weight: bold; border-radius: 4px; animation: blink 1.5s infinite; z-index: 5; }
+        @keyframes blink { 0% {opacity: 1;} 50% {opacity: 0.3;} 100% {opacity: 1;} }
+        
+        .capture-label { position: absolute; bottom: 0; width: 100%; background: rgba(0,0,0,0.7); text-align: center; font-size: 11px; padding: 6px 0; color: var(--neon-green); border-top: 1px solid #333; }
+
+        /* --- [AI Assistant Chatbot] --- */
+        #chat-container { position: fixed; bottom: 20px; right: 20px; width: 340px; background: var(--card-bg); border: 1px solid var(--neon-green); border-radius: 15px; display: flex; flex-direction: column; box-shadow: 0 0 25px rgba(0,255,157,0.3); z-index: 1000; }
+        .chat-header { background: var(--neon-green); color: black; padding: 12px; border-radius: 13px 13px 0 0; font-weight: bold; display: flex; justify-content: space-between; align-items: center; cursor: pointer; }
+        #chat-box { height: 260px; overflow-y: auto; padding: 15px; font-size: 13px; color: #eee; background: #111; scroll-behavior: smooth; }
+        .chat-input-area { padding: 10px; border-top: 1px solid #333; display: flex; gap: 8px; }
+        #chat-input { flex: 1; background: #222; border: 1px solid #444; color: white; padding: 8px 15px; border-radius: 20px; outline: none; font-size: 13px; }
+        .q-btn { background: #222; border: 1px solid #444; color: var(--text-gray); padding: 5px 10px; border-radius: 12px; font-size: 11px; cursor: pointer; transition: 0.2s; margin-bottom: 5px; }
+        .q-btn:hover { border-color: var(--neon-green); color: var(--neon-green); background: rgba(0, 255, 157, 0.05); }
+
+        /* --- [Main Dashboard & Others] --- */
+        .main-content { background: var(--card-bg); padding: 25px; border-radius: 20px; border: 1px solid #333; overflow-y: auto; }
+        .dashboard-card { background: #1f1f23; padding: 20px; border-radius: 20px; border: 1px solid #333; margin-bottom: 25px; }
+        .header-area { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; position: sticky; top: 0; background: var(--card-bg); z-index: 10; padding-bottom: 10px; }
+        
+        table { width: 100%; border-collapse: collapse; }
+        th { background: #1f1f23; color: var(--text-gray); padding: 15px; text-align: left; font-size: 12px; text-transform: uppercase; border-bottom: 2px solid #333; }
+        td { padding: 15px; border-bottom: 1px solid #222; font-size: 14px; }
+        .plate-badge { background: #333; padding: 5px 12px; border-radius: 6px; font-weight: bold; color: var(--neon-green); border: 1px solid #444; }
+        .btn-img-view { color: var(--neon-green); text-decoration: none; font-size: 12px; display: flex; align-items: center; gap: 5px; }
+        
+        .fullscreen-overlay { display: none; position: fixed; z-index: 9999; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.95); align-items: center; justify-content: center; }
+        .fullscreen-container { width: 90%; max-width: 1100px; border: 2px solid var(--neon-green); position: relative; }
+        #fullscreenVideo { width: 100%; display: block; }
+        .video-toolbar { position: absolute; bottom: -70px; left: 50%; transform: translateX(-50%); display: flex; gap: 15px; background: rgba(22, 22, 26, 0.9); padding: 12px 30px; border-radius: 40px; border: 1px solid var(--neon-green); }
+        .tool-btn { background: transparent; border: none; color: white; cursor: pointer; display: flex; align-items: center; gap: 8px; font-weight: bold; font-size: 14px; }
+        .btn-recording { color: var(--danger-red) !important; animation: blink 1s infinite; }
+        .stat-card { background: #222; padding: 15px; border-radius: 12px; margin-top: 20px; text-align: center; border-left: 4px solid var(--neon-green); }
+        .stat-number { font-size: 32px; color: var(--neon-green); font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div id="loginModal" class="modal-overlay">
+        <div class="login-modal">
+            <h3 style="color: var(--neon-green); margin-bottom: 20px;"><i class="fas fa-lock"></i> Admin Access</h3>
+            <input type="text" id="adminUser" placeholder="Username">
+            <input type="password" id="adminPass" placeholder="Password">
+            <p id="login-error" style="color: var(--danger-red); font-size: 12px; display: none;">รหัสผ่านไม่ถูกต้อง!</p>
+            <button onclick="validateLogin()">LOG IN</button>
+            <button onclick="closeLoginModal()" style="background: transparent; color: var(--text-gray); font-size: 13px; margin-top: 10px;">Cancel</button>
+        </div>
+    </div>
+
+    <div id="fullscreenOverlay" class="fullscreen-overlay">
+        <div class="fullscreen-container">
+            <span style="position: absolute; top: -45px; right: 0; color: white; font-size: 30px; cursor: pointer;" onclick="closeFullscreen()">&times;</span>
+            <video id="fullscreenVideo" autoplay playsinline muted></video>
+            <div class="video-toolbar">
+                <button class="tool-btn" onclick="takeSnapshot()"><i class="fas fa-camera"></i> Snapshot</button>
+                <button id="recordBtn" class="tool-btn" onclick="toggleRecording()"><i class="fas fa-circle"></i> Start Record</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="chat-container">
+        <div class="chat-header" onclick="toggleChat()">
+            <span><i class="fas fa-robot"></i> SENTINEL AI INSIGHT</span>
+            <i id="chat-icon" class="fas fa-chevron-down"></i>
+        </div>
+        <div id="chat-body">
+            <div id="chat-box">
+                <div style="margin-bottom: 10px;"><b>AI:</b> สวัสดีครับแอดมิน ผมวิเคราะห์ข้อมูลรถให้ได้นะครับ เลือกถามคำถามด่วนได้เลยครับ:</div>
+                <div style="display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px;">
+                    <button class="q-btn" onclick="quickAsk('วันนี้มีรถเข้ากี่คัน')">รถเข้าวันนี้กี่คัน?</button>
+                    <button class="q-btn" onclick="quickAsk('ใครเข้าบ่อยที่สุด')">ใครเข้าบ่อยที่สุด?</button>
+                    <button class="q-btn" onclick="quickAsk('ทะเบียนล่าสุดคืออะไร')">ทะเบียนล่าสุด?</button>
+                    <button class="q-btn" onclick="quickAsk('มีรายการแมนนวลไหม')">ประวัติ Manual?</button>
+                </div>
+            </div>
+            <div class="chat-input-area">
+                <input type="text" id="chat-input" placeholder="พิมพ์คำถามที่นี่..." onkeypress="if(event.key==='Enter') askAI()">
+                <button onclick="askAI()" style="background:none; border:none; color:var(--neon-green); cursor:pointer;"><i class="fas fa-paper-plane"></i></button>
+            </div>
+        </div>
+    </div>
+
+    <div class="sidebar">
+        <div class="logo">
+            <span><i class="fas fa-shield-halved"></i> SENTINEL PRO</span>
+            <i class="fas fa-cog btn-settings" onclick="openLoginModal()" title="Database Management"></i>
+        </div>
+        <div class="monitor-title"><span><i class="fas fa-video"></i> LIVE MONITOR</span></div>
+        <div class="monitor-box" onclick="openFullscreen()">
+            <div class="live-tag">LIVE</div>
+            <img id="mainLiveFeed" src="http://localhost:5000/video_feed" onerror="this.src='https://via.placeholder.com/400x225?text=Stream+Offline'">
+        </div>
+        <div class="monitor-title"><span><i class="fas fa-camera"></i> LATEST AI CAPTURE</span></div>
+        <div class="capture-box">
+            <img id="latest-cap-img" src="images/latest.jpg" onerror="this.src='https://via.placeholder.com/400x225?text=Waiting+for+AI...'">
+            <div class="capture-label" id="cap-time">No logs found</div>
+        </div>
+        <button class="btn-gate-control" onclick="openGateManual()" style="background: #222; color: var(--neon-green); border: 2px solid var(--neon-green); padding: 15px; border-radius: 15px; margin-top: 20px; font-weight: bold; cursor: pointer; width: 100%;">OPEN GATE MANUAL</button>
+        <div class="stat-card">
+            <div style="font-size: 12px; color: var(--text-gray);">TOTAL ACCESS TODAY</div>
+            <div id="today-count" class="stat-number">0</div>
+        </div>
+    </div>
+
+    <div class="main-content">
+        <div class="dashboard-card">
+            <h3 style="margin: 0 0 15px 0; color: var(--neon-green); font-size: 16px;"><i class="fas fa-chart-line"></i> Hourly Traffic Analysis</h3>
+            <div style="height: 220px;"><canvas id="trafficChart"></canvas></div>
+        </div>
+
+        <div class="header-area">
+            <h2 style="margin: 0;"><i class="fas fa-history"></i> Access Logs</h2>
+            <div style="display: flex; gap: 10px;">
+                <input type="text" id="search-input" placeholder="Search by plate..." onkeyup="searchTable()" style="background: #222; border: 1px solid #444; color: white; padding: 8px 15px; border-radius: 20px; outline: none;">
+                <button onclick="exportToCSV()" style="background: transparent; border: 1px solid var(--neon-green); color: var(--neon-green); padding: 8px 15px; border-radius: 20px; cursor: pointer;"><i class="fas fa-file-csv"></i> Export</button>
+            </div>
+        </div>
+        <table>
+            <thead><tr><th>Time</th><th>Plate Number</th><th>Owner Name</th><th>Status</th><th>Evidence</th></tr></thead>
+            <tbody id="table-body"></tbody>
+        </table>
+    </div>
+
+    <script>
+        const firebaseConfig = { databaseURL: "https://garage-smart-park-default-rtdb.firebaseio.com/" };
+        firebase.initializeApp(firebaseConfig);
+        const database = firebase.database();
+
+        let allLogs = [];
+        let myChart;
+        let displayStream = null;
+        let mediaRecorder;
+        let recordedChunks = [];
+        let isRecording = false;
+
+        function openLoginModal() { document.getElementById('loginModal').style.display = 'flex'; }
+        function closeLoginModal() { document.getElementById('loginModal').style.display = 'none'; }
+        function validateLogin() {
+            const u = document.getElementById('adminUser').value;
+            const p = document.getElementById('adminPass').value;
+            if (u === "admin" && p === "1234") { sessionStorage.setItem("isLoggedIn", "true"); window.location.href = "manage.html"; }
+            else { document.getElementById('login-error').style.display = 'block'; }
+        }
+
+        async function openFullscreen() {
+            try {
+                displayStream = await navigator.mediaDevices.getDisplayMedia({ video: { displaySurface: "window" } });
+                document.getElementById('fullscreenVideo').srcObject = displayStream;
+                document.getElementById('fullscreenOverlay').style.display = 'flex';
+                displayStream.getVideoTracks()[0].onended = () => closeFullscreen();
+            } catch (err) { alert("กรุณาเลือกหน้าต่าง LPR ULTIMATE FEED"); }
+        }
+        function closeFullscreen() {
+            if(isRecording) stopRecording();
+            if(displayStream) displayStream.getTracks().forEach(t => t.stop());
+            document.getElementById('fullscreenOverlay').style.display = 'none';
+        }
+
+        function toggleRecording() { if (!isRecording) startRecording(); else stopRecording(); }
+        function startRecording() {
+            recordedChunks = [];
+            const stream = document.getElementById('fullscreenVideo').srcObject;
+            mediaRecorder = new MediaRecorder(stream, { mimeType: 'video/webm' });
+            mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) recordedChunks.push(e.data); };
+            mediaRecorder.onstop = saveVideo;
+            mediaRecorder.start();
+            isRecording = true;
+            document.getElementById('recordBtn').innerHTML = '<i class="fas fa-stop"></i> Stop Record';
+            document.getElementById('recordBtn').classList.add('btn-recording');
+        }
+        function stopRecording() {
+            mediaRecorder.stop(); isRecording = false;
+            document.getElementById('recordBtn').innerHTML = '<i class="fas fa-circle"></i> Start Record';
+            document.getElementById('recordBtn').classList.remove('btn-recording');
+        }
+        function saveVideo() {
+            const blob = new Blob(recordedChunks, { type: 'video/webm' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a'); a.href = url; a.download = `SENTINEL_Rec_${Date.now()}.webm`; a.click();
+        }
+        function takeSnapshot() {
+            const video = document.getElementById('fullscreenVideo');
+            const canvas = document.createElement('canvas');
+            canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+            canvas.getContext('2d').drawImage(video, 0, 0);
+            const a = document.createElement('a'); a.download = `SENTINEL_Snap_${Date.now()}.png`; a.href = canvas.toDataURL(); a.click();
+        }
+
+        function toggleChat() { 
+            const body = document.getElementById('chat-body'); 
+            const icon = document.getElementById('chat-icon');
+            body.style.display = (body.style.display === 'none') ? 'block' : 'none';
+            icon.className = (body.style.display === 'none') ? 'fas fa-chevron-up' : 'fas fa-chevron-down';
+        }
+        function quickAsk(q) { document.getElementById('chat-input').value = q; askAI(); }
+        function askAI() {
+            const input = document.getElementById('chat-input');
+            const box = document.getElementById('chat-box');
+            const msg = input.value.trim(); if(!msg) return;
+            box.innerHTML += `<div style="color: var(--neon-green); margin-top: 10px; text-align: right;"><b>You:</b> ${msg}</div>`;
+            let res = "ขออภัยครับ ข้อมูลส่วนนี้ผมยังไม่แน่ใจ";
+            const today = new Date().toISOString().slice(0, 10);
+            if (msg.includes("กี่คัน")) res = `วันนี้มีรถเข้าทั้งหมด ${document.getElementById('today-count').innerText} คันครับ`;
+            else if (msg.includes("บ่อย")) {
+                const counts = {}; allLogs.forEach(l => { counts[l.plate] = (counts[l.plate] || 0) + 1; });
+                const sorted = Object.entries(counts).sort((a,b) => b[1] - a[1]);
+                if(sorted.length > 0) res = `รถที่เข้าบ่อยที่สุดคือ ${sorted[0][0]} (${sorted[0][1]} ครั้ง)`;
+            } else if (msg.includes("ล่าสุด") && allLogs.length > 0) {
+                const last = allLogs[allLogs.length - 1];
+                res = `ล่าสุดคือทะเบียน ${last.plate} ของคุณ ${last.owner} เมื่อเวลา ${last.time.split(' ')[1]} ครับ`;
+            } else if (msg.includes("แมนนวล")) {
+                const mans = allLogs.filter(l => l.owner === "ADMIN_REMOTE" && l.time.includes(today));
+                res = `วันนี้มีการเปิดแบบ Manual ทั้งหมด ${mans.length} ครั้งครับ`;
+            }
+            box.innerHTML += `<div style="margin-top: 5px; background: #1a1a1e; padding: 8px; border-radius: 8px;"><b>AI:</b> ${res}</div>`;
+            box.scrollTop = box.scrollHeight; input.value = "";
+        }
+
+        function updateChart(logs) {
+            const hours = Array(24).fill(0); const today = new Date().toISOString().slice(0, 10);
+            logs.filter(l => l.time && l.time.includes(today)).forEach(l => {
+                const h = parseInt(l.time.split(' ')[1].split(':')[0]); hours[h]++;
+            });
+            const ctx = document.getElementById('trafficChart').getContext('2d');
+            if (myChart) myChart.destroy();
+            myChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: Array.from({length: 24}, (_, i) => `${i}:00`),
+                    datasets: [{ data: hours, borderColor: '#00ff9d', backgroundColor: 'rgba(0, 255, 157, 0.1)', fill: true, tension: 0.4 }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, ticks: {color: '#888', stepSize: 1}, grid: {color: 'rgba(255,255,255,0.05)'} }, x: { ticks: {color: '#888'}, grid: {display: false} } }, plugins: { legend: { display: false } } }
+            });
+        }
+
+        database.ref('access_logs').on('value', (snapshot) => {
+            const tbody = document.getElementById('table-body');
+            const tCount = document.getElementById('today-count');
+            const lImg = document.getElementById('latest-cap-img');
+            const cTime = document.getElementById('cap-time');
+            let count = 0; const today = new Date().toISOString().slice(0, 10);
+            tbody.innerHTML = ""; allLogs = [];
+            snapshot.forEach((child) => {
+                const data = child.val(); allLogs.push(data);
+                if(data.time && data.time.includes(today)) count++;
+                const statusHtml = data.owner === "ADMIN_REMOTE" ? '<span style="color: #ff9d00;">MANUAL</span>' : '<span style="color: var(--neon-green);">AI_APPROVED</span>';
+                const imgLink = data.img_file ? `<a href="images/${data.img_file}" target="_blank" class="btn-img-view"><i class="fas fa-image"></i> View</a>` : `<span style="color:#555">N/A</span>`;
+                tbody.insertAdjacentHTML('afterbegin', `<tr><td>${data.time}</td><td><span class="plate-badge">${data.plate}</span></td><td>${data.owner}</td><td>${statusHtml}</td><td>${imgLink}</td></tr>`);
+            });
+            if(allLogs.length > 0) {
+                const last = allLogs[allLogs.length - 1];
+                lImg.src = "images/latest.jpg?t=" + Date.now();
+                cTime.innerText = "Captured: " + last.time;
+            }
+            tCount.innerText = count; updateChart(allLogs);
+        });
+
+        function searchTable() {
+            let input = document.getElementById("search-input").value.toUpperCase();
+            let rows = document.getElementById("table-body").getElementsByTagName("tr");
+            for (let r of rows) r.style.display = r.textContent.toUpperCase().includes(input) ? "" : "none";
+        }
+        function openGateManual() { if(confirm("Open Gate Manual?")) database.ref('gate_control').set({ command: "OPEN", timestamp: Date.now() }); }
+        function exportToCSV() {
+            let csv = "Time,Plate,Owner\n" + allLogs.map(l => `${l.time},${l.plate},${l.owner}`).join("\n");
+            const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv'})); a.download = `SENTINEL_LOGS.csv`; a.click();
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <title>SENTINEL | Login</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        body {
+            background: #0a0a0c;
+            color: white;
+            font-family: 'Segoe UI', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+        }
+        .login-card {
+            background: #16161a;
+            padding: 40px;
+            border-radius: 20px;
+            border: 1px solid #00ff9d;
+            box-shadow: 0 0 30px rgba(0, 255, 157, 0.1);
+            width: 350px;
+            text-align: center;
+        }
+        .logo { font-size: 28px; font-weight: bold; color: #00ff9d; margin-bottom: 30px; }
+        input {
+            width: 100%;
+            padding: 12px;
+            margin: 10px 0;
+            background: #222;
+            border: 1px solid #444;
+            color: white;
+            border-radius: 10px;
+            box-sizing: border-box;
+            outline: none;
+        }
+        input:focus { border-color: #00ff9d; }
+        button {
+            width: 100%;
+            padding: 12px;
+            background: #00ff9d;
+            border: none;
+            border-radius: 10px;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: 0.3s;
+        }
+        button:hover { box-shadow: 0 0 15px #00ff9d; transform: scale(1.02); }
+        #error-msg { color: #ff4d4d; font-size: 13px; margin-top: 10px; display: none; }
+    </style>
+</head>
+<body>
+    <div class="login-card">
+        <div class="logo"><i class="fas fa-shield-halved"></i> SENTINEL PRO</div>
+        <p style="color: #a0a0a8;">Security Access Required</p>
+        <input type="text" id="user" placeholder="Username">
+        <input type="password" id="pass" placeholder="Password">
+        <p id="error-msg">ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง!</p>
+        <button onclick="doLogin()">SIGN IN</button>
+    </div>
+
+    <script>
+        function doLogin() {
+            const u = document.getElementById('user').value;
+            const p = document.getElementById('pass').value;
+            // ตั้งค่า Username: admin / Password: 1234
+            if (u === "admin" && p === "1234") {
+                sessionStorage.setItem("isLoggedIn", "true");
+                window.location.href = "index.html"; // เข้าสู่หน้าหลัก
+            } else {
+                document.getElementById('error-msg').style.display = 'block';
+            }
+        }
+    </script>
+</body>
+</html>
